@@ -236,7 +236,7 @@
   DigitalOcean token plumbing above is still needed — it authenticates
   *installing* `@wyre-ai/*` build dependencies, which is a separate concern
   from publishing this package.
-
+- Release images are now signed with cosign keyless signing (Sigstore, GitHub OIDC), by digest. The release workflow pin moves to `WYRE-AI/reusable-workflows@4c8ca03`, and the caller grants `actions: read` where it was missing. See "Verifying the image" in the README.
 ## [1.2.5](https://github.com/WYRE-AI/superops-mcp/compare/v1.2.4...v1.2.5) (2026-04-07)
 
 

@@ -275,7 +275,7 @@ SuperOps API change and re-run the tests.
 
 ## Errors and logging
 
-Non-2xx SuperOps responses include a secret-scrubbed, truncated (~500 character) response body and any GraphQL `errors[].message` values in the tool error. Tool failures are logged as a single JSON line to stdout, without credentials, tool arguments, or request headers.
+Non-2xx SuperOps responses include a secret-scrubbed, truncated (~500 character) response body and any GraphQL `errors[].message` values in the tool error. Tool failures are logged as a single JSON line to stderr in stdio mode and stdout in HTTP or Workers mode, without credentials, tool arguments, or request headers.
 
 ## License
 

@@ -73,7 +73,7 @@ function withCors(res: Response): Response {
  * utils/server-ref.ts.
  */
 async function handleMcp(request: Request): Promise<Response> {
-  const server = createMcpServer();
+  const server = createMcpServer("http");
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

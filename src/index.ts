@@ -156,7 +156,7 @@ function resolveBindHost(s2sSecret: string): string {
  * Start the server with stdio transport (default).
  */
 async function startStdioTransport(): Promise<void> {
-  const server = createMcpServer();
+  const server = createMcpServer("stdio");
   // stdio is single-session (one process = one caller), so there is no
   // concurrent tenant to isolate from — bind once for the process
   // lifetime rather than per-request. See utils/server-ref.ts.
@@ -248,7 +248,7 @@ export async function startHttpTransport(): Promise<HttpServer> {
           // Run the entire MCP request inside AsyncLocalStorage context
           // so getCredentials()/getClient() pick up per-request creds
           await runWithCredentials(creds, async () => {
-            const perRequestServer = createMcpServer();
+            const perRequestServer = createMcpServer("http");
             const transport = new StreamableHTTPServerTransport({
               sessionIdGenerator: undefined,
               enableJsonResponse: true,
@@ -271,7 +271,7 @@ export async function startHttpTransport(): Promise<HttpServer> {
         // scoped per request (see utils/server-ref.ts) — otherwise two
         // concurrent requests in this mode could misroute elicitation
         // prompts between each other too.
-        const perRequestServer = createMcpServer();
+        const perRequestServer = createMcpServer("http");
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: undefined,
           enableJsonResponse: true,

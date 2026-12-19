@@ -32,10 +32,30 @@ function scrubText(text: string): string {
     .replace(/\beyJ[A-Za-z0-9_.-]+/g, "[REDACTED]");
 }
 
+/**
+ * Truncate text to at most `limit` characters, adding an ellipsis when cut.
+ *
+ * @param text - Text to truncate.
+ * @param limit - Maximum output length. Defaults to 500.
+ */
 export function truncate(text: string, limit = 500): string {
   return text.length > limit ? `${text.slice(0, Math.max(0, limit - 3))}...` : text;
 }
 
+/**
+ * Format an HTTP error into a safe, human-readable message.
+ *
+ * JSON `errors[].message` values are included when present. Sensitive values
+ * must be supplied through `sensitiveValues` so credentials and echoed tenant
+ * values are redacted before truncation or inclusion in the result.
+ *
+ * @param status - HTTP status code.
+ * @param statusText - HTTP status text.
+ * @param body - Raw response body, JSON or plain text.
+ * @param sensitiveValues - Credential values that must be redacted.
+ * @returns A semicolon-delimited error message containing the status and any
+ *   scrubbed error details.
+ */
 export function formatHttpError(
   status: number,
   statusText: string,

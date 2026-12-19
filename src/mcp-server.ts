@@ -21,12 +21,18 @@ import { getCredentials, getClient } from "./client.js";
 import { scrubSecrets, truncate } from "./http-error.js";
 import { registerResourceHandlers } from "./resources.js";
 
-/** Only error text is logged; arguments, headers and credential objects never are. */
-function logToolFailure(tool: string, message: string): string {
+/**
+ * Only error text is logged; arguments, headers and credential objects never are.
+ */
+function logToolFailure(
+  tool: string,
+  message: string,
+  log: (line: string) => void = console.log
+): string {
   const creds = getCredentials();
   const sensitiveValues = creds ? [creds.apiToken, creds.subdomain] : [];
   const safeMessage = scrubSecrets(message, sensitiveValues);
-  console.log(JSON.stringify({
+  log(JSON.stringify({
     level: "error",
     message: "Tool execution failed",
     tool: scrubSecrets(tool, sensitiveValues),
@@ -230,7 +236,7 @@ export function resolveGatewayCredentials(
  * elicitation helpers resolve the right server even after await gaps. See
  * `utils/server-ref.ts` for why this matters.
  */
-export function createMcpServer(): Server {
+export function createMcpServer(transportMode: "stdio" | "http" = "stdio"): Server {
   const server = new Server(
     {
       name: "superops-mcp",
@@ -249,6 +255,16 @@ export function createMcpServer(): Server {
     }
   );
   registerResourceHandlers(server);
+
+  const logToolFailureWithTransport = (
+    tool: string,
+    message: string
+  ): string =>
+    logToolFailure(
+      tool,
+      message,
+      transportMode === "stdio" ? console.error : console.log
+    );
 
   // List available tools - always returns ALL tools for MCP client compatibility
   server.setRequestHandler(ListToolsRequestSchema, async () => {
@@ -300,7 +316,10 @@ export function createMcpServer(): Server {
           ],
         };
       } catch (error) {
-        const message = logToolFailure(name, error instanceof Error ? error.message : String(error));
+        const message = logToolFailureWithTransport(
+          name,
+          error instanceof Error ? error.message : String(error)
+        );
         return {
           content: [
             {
@@ -391,10 +410,16 @@ export function createMcpServer(): Server {
       const domainTools = await loadDomain(domain);
       const result = await domainTools.handleCall(name, toolArgs);
       if (result.isError) {
-        logToolFailure(name, result.content
-          .filter((item) => item.type === "text")
-          .map((item) => item.text)
-          .join("\n"));
+        const errorContent = result.content.find((item) => item.type === "text");
+        if (errorContent) {
+          const safeMessage = logToolFailureWithTransport(name, errorContent.text);
+          return {
+            ...result,
+            content: result.content.map((item) =>
+              item === errorContent ? { ...item, text: safeMessage } : item
+            ),
+          };
+        }
       }
       return result;
     }

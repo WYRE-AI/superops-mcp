@@ -98,8 +98,9 @@
   secret-scrubbed body and GraphQL `errors[].message` values, instead of only
   `HTTP error: 400 Bad Request`.
 - **Tool failure logs:** domain and `superops_test_connection` failures write
-  one JSON line to stdout, without secrets, credentials, tool arguments, or
-  request headers.
+  one JSON line to stderr in stdio mode or stdout in HTTP / Workers mode,
+  without secrets, credentials, tool arguments, or request headers. Returned
+  domain error text is also scrubbed before it reaches the client.
 
 - **Every GraphQL operation was invalid against the SuperOps API.** All 16
   queries and mutations had been written against an invented schema, so no tool

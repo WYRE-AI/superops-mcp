@@ -6,8 +6,6 @@ MCP server for Claude that provides tools to interact with the SuperOps.ai PSA/R
 
 [![Deploy to DO](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/WYRE-AI/superops-mcp/tree/main)
 
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/WYRE-AI/superops-mcp)
-
 > **Operator note — GitHub Packages authentication.** This package is published
 > to the `@wyre-ai` scope on **GitHub Packages**, which requires an
 > authentication token on every install (GitHub Packages has no anonymous reads,
@@ -18,6 +16,45 @@ MCP server for Claude that provides tools to interact with the SuperOps.ai PSA/R
 > - **DigitalOcean App Platform** — set a **build-time** secret named `GITHUB_TOKEN` to your PAT.
 >
 > For local installs, run `export NODE_AUTH_TOKEN=$(gh auth token)` before `npm install`.
+
+## Deployment models
+
+### Behind Conduit (supported)
+
+Conduit runs `superops-mcp` as a container sidecar and calls it through the Conduit gateway.
+The gateway signs every `/mcp` request with `X-Gateway-S2S`. This is the supported production path.
+Behind Conduit, CONDUIT_S2S_SECRET is the per-vendor key Conduit issues, not a shared master secret.
+
+### Self-hosted Node container (supported, with S2S)
+
+Set `MCP_TRANSPORT=http` and provide a real `CONDUIT_S2S_SECRET`. Every `/mcp`
+request requires a valid [`X-Gateway-S2S` signature](#http-authentication) made with that secret.
+With `AUTH_MODE=gateway` (the image default), send `X-SuperOps-API-Token` and
+`X-SuperOps-Subdomain` on each request. With `AUTH_MODE=env`, set
+`SUPEROPS_API_TOKEN` and `SUPEROPS_SUBDOMAIN` in the environment.
+
+The Node HTTP server refuses to start without a secret. For local development only,
+`MCP_ALLOW_INSECURE_DEV=1` permits an empty secret and binds only to `127.0.0.1`.
+Known placeholders always prevent startup.
+
+### Self-hosted Cloudflare Worker (not supported for production)
+
+Set `CONDUIT_S2S_SECRET` as a Worker secret. The Worker (`src/worker.ts`) requires a
+valid `X-Gateway-S2S` header signed with that secret on every `/mcp` request except
+`OPTIONS` preflight, regardless of `AUTH_MODE` (default `env`). A missing secret
+returns 503. A missing, invalid, or expired signature returns 401.
+For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits an empty secret.
+Known placeholders and non-empty secrets shorter than 32 characters still return 503.
+
+The Worker sends no `Access-Control-Allow-Origin` by default. Set `CORS_ALLOWED_ORIGINS`
+to a comma-separated list of exact origins. When configured, every response includes
+`Vary: Origin`. Only matching requests receive `Access-Control-Allow-Origin`.
+The Deploy to Cloudflare button has been removed because the
+deploy flow does not prompt for `CONDUIT_S2S_SECRET`.
+
+### Durable Objects
+
+This repo does not ship a Durable Object entry.
 
 ## Features
 
@@ -63,12 +100,12 @@ export SUPEROPS_REGION="us"  # or "eu" for EU region
 | `SUPEROPS_REGION` | No | `us` (default) or `eu` |
 | `MCP_TRANSPORT` | No | `stdio` (default) or `http` |
 | `AUTH_MODE` | No | `env` (default outside Docker) or `gateway`. The image and Compose default to `gateway`. Gateway mode requires `X-SuperOps-API-Token` and `X-SuperOps-Subdomain` on each `/mcp` request and never falls back to `SUPEROPS_*`. |
-| `CONDUIT_S2S_SECRET` | Yes for HTTP | HMAC secret for `X-Gateway-S2S`. Empty values and known placeholders (`replace-with-a-real-secret`, `your-s2s-secret`, `changeme`, and similar) log an error and exit non-zero. Compose will not start when it is unset. The value is never logged. |
-| `MCP_ALLOW_INSECURE_DEV` | No | Set to `1` only for local development to start HTTP without `CONDUIT_S2S_SECRET`. Logs a warning, does not enforce `X-Gateway-S2S`, and binds `127.0.0.1` only. A non-loopback `MCP_HTTP_HOST` refuses to start. A known placeholder secret is refused even when this flag is set. |
+| `CONDUIT_S2S_SECRET` | Yes for HTTP | HMAC secret for `X-Gateway-S2S`. On Node, empty values and known placeholders (`replace-with-a-real-secret`, `your-s2s-secret`, `changeme`, and similar) log an error and exit non-zero. Compose will not start when it is unset. The value is never logged. |
+| `MCP_ALLOW_INSECURE_DEV` | No | Set to `1` only for local development to start Node HTTP without `CONDUIT_S2S_SECRET`. Logs a warning, does not enforce `X-Gateway-S2S`, and binds `127.0.0.1` only. A non-loopback `MCP_HTTP_HOST` refuses to start. A known placeholder secret is refused even when this flag is set. |
 | `MCP_HTTP_HOST` | No | Bind address when a real `CONDUIT_S2S_SECRET` is set. Defaults to `127.0.0.1`. The container image sets `0.0.0.0`. |
 | `MCP_HTTP_PORT` | No | HTTP port. Defaults to `8080`. |
 
-`/health` stays unauthenticated and does not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
+`/health` is a health check (no credentials required) and does not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
 
 ### HTTP authentication
 

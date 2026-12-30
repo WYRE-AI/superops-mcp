@@ -212,6 +212,8 @@
 
 ### Changed
 
+- Require a valid X-Gateway-S2S header on the Cloudflare Workers /mcp route by default; refuse requests when CONDUIT_S2S_SECRET is unset unless MCP_ALLOW_INSECURE_DEV=1. Restrict CORS: no Access-Control-Allow-Origin by default, optional CORS_ALLOWED_ORIGINS allowlist. README: corrected Workers notes, added Deployment models.
+
 - **Filters compose again.** The published docs describe `RuleConditionInput`
   as a single flat `{attribute, operator, value}` clause, and the tools were
   narrowed to match — `superops_clients_search` dropped its email-domain leg,

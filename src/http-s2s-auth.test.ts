@@ -7,7 +7,7 @@
  * and must not use SUPEROPS_* from process.env.
  */
 import { createHmac } from "node:crypto";
-import type { Server } from "node:http";
+import { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { startHttpTransport } from "./index.js";
@@ -145,6 +145,34 @@ function resetHttpEnv(): void {
 }
 
 describe("HTTP startup", () => {
+  it.each(["gateawy", "basic"])("refuses to start with AUTH_MODE=%j", async (mode) => {
+    resetHttpEnv();
+    process.env.CONDUIT_S2S_SECRET = S2S_SECRET;
+    process.env.AUTH_MODE = mode;
+    const logs = captureStderr();
+    const exit = exitSpy();
+    await expect(startHttpTransport()).rejects.toThrow("process.exit:1");
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(logs.text()).toContain('Invalid AUTH_MODE: expected "env" or "gateway".');
+  });
+
+  it.each([undefined, "env", "gateway"])("starts with AUTH_MODE=%s", async (mode) => {
+    resetHttpEnv();
+    process.env.CONDUIT_S2S_SECRET = S2S_SECRET;
+    if (mode !== undefined) process.env.AUTH_MODE = mode;
+    const logs = captureStderr();
+    const bind = vi.spyOn(Server.prototype, "listen").mockImplementation(function (
+      this: Server, ...args: unknown[]
+    ) {
+      const onListening = args.at(-1);
+      if (typeof onListening === "function") onListening();
+      return this;
+    });
+    await startHttpTransport();
+    expect(bind).toHaveBeenCalledOnce();
+    expect(logs.text()).toContain(`Authentication mode: ${mode ?? "env"} (`);
+  });
+
   it("refuses to start when CONDUIT_S2S_SECRET is empty", async () => {
     resetHttpEnv();
     const logs = captureStderr();
@@ -347,7 +375,7 @@ describe("HTTP /mcp authentication", () => {
         method: "POST",
         path: "/mcp",
         headers: mcpHeaders({
-          "x-gateway-s2s": mintS2sHeader("wrong-secret"),
+          "x-gateway-s2s": mintS2sHeader("different-signing-secret-for-local-tests"),
           "x-superops-api-token": "header-token",
           "x-superops-subdomain": "header-subdomain",
         }),

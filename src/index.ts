@@ -55,26 +55,9 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { runWithCredentials } from "./client.js";
 import { createMcpServer, resolveGatewayCredentials } from "./mcp-server.js";
 import { runWithServerRef, bindServerRef } from "./utils/server-ref.js";
-import { verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
+import { isPlaceholderS2sSecret, verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
 
 const LOOPBACK_HOST = "127.0.0.1";
-
-/**
- * Public example values. A copied placeholder must not verify as a real
- * secret or count as "S2S configured". Comparison is case-insensitive.
- */
-const KNOWN_PLACEHOLDER_SECRETS = new Set([
-  "replace-with-a-real-secret",
-  "your-s2s-secret",
-  "your-secret",
-  "changeme",
-  "change-me",
-  "placeholder",
-  "secret",
-  "example",
-  "replace-me",
-  "s2s-secret",
-]);
 
 const MISSING_S2S_SECRET_ERROR =
   "Refusing to start HTTP transport: CONDUIT_S2S_SECRET is empty. " +
@@ -127,7 +110,7 @@ function refuseHttpStart(message: string): never {
  */
 function resolveHttpS2sSecret(): string {
   const raw = (process.env.CONDUIT_S2S_SECRET ?? "").trim();
-  if (raw && KNOWN_PLACEHOLDER_SECRETS.has(raw.toLowerCase())) {
+  if (isPlaceholderS2sSecret(raw)) {
     refuseHttpStart(PLACEHOLDER_S2S_SECRET_ERROR);
   }
   if (raw) return raw;
@@ -175,12 +158,16 @@ async function startStdioTransport(): Promise<void> {
  */
 export async function startHttpTransport(): Promise<HttpServer> {
   const port = parseInt(process.env.MCP_HTTP_PORT || "8080", 10);
+  const authMode = process.env.AUTH_MODE || "env";
+  if (authMode !== "env" && authMode !== "gateway") {
+    refuseHttpStart('Refusing to start HTTP transport. Invalid AUTH_MODE: expected "env" or "gateway".');
+  }
   const s2sSecret = resolveHttpS2sSecret();
   // Loopback unless the operator opts into a wider bind. A wider bind is
   // honored only when CONDUIT_S2S_SECRET is a real secret. The insecure-dev
   // bypass always listens on 127.0.0.1, including when the image sets 0.0.0.0.
   const host = resolveBindHost(s2sSecret);
-  const isGatewayMode = process.env.AUTH_MODE === "gateway";
+  const isGatewayMode = authMode === "gateway";
 
   const httpServer = createHttpServer(
     async (req: IncomingMessage, res: ServerResponse) => {

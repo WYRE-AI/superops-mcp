@@ -22,8 +22,8 @@ MCP server for Claude that provides tools to interact with the SuperOps.ai PSA/R
 ### Behind Conduit (supported)
 
 Conduit runs `superops-mcp` as a container sidecar and calls it through the Conduit gateway.
-The gateway signs every `/mcp` request with `X-Gateway-S2S`. The sidecar receives its
-own `CONDUIT_S2S_SECRET`. This is the supported production path.
+The gateway signs every `/mcp` request with `X-Gateway-S2S`. This is the supported production path.
+Behind Conduit, CONDUIT_S2S_SECRET is the per-vendor key Conduit issues, not a shared master secret.
 
 ### Self-hosted Node container (supported, with S2S)
 
@@ -44,11 +44,12 @@ valid `X-Gateway-S2S` header signed with that secret on every `/mcp` request exc
 `OPTIONS` preflight, regardless of `AUTH_MODE` (default `env`). A missing secret
 returns 503. A missing, invalid, or expired signature returns 401.
 For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits an empty secret.
-Known placeholders still return 503.
+Known placeholders and non-empty secrets shorter than 32 characters still return 503.
 
 The Worker sends no `Access-Control-Allow-Origin` by default. Set `CORS_ALLOWED_ORIGINS`
-to a comma-separated list of exact origins. Matching requests receive the origin
-and `Vary: Origin`. The Deploy to Cloudflare button has been removed because the
+to a comma-separated list of exact origins. When configured, every response includes
+`Vary: Origin`. Only matching requests receive `Access-Control-Allow-Origin`.
+The Deploy to Cloudflare button has been removed because the
 deploy flow does not prompt for `CONDUIT_S2S_SECRET`.
 
 ### Durable Objects
@@ -104,7 +105,7 @@ export SUPEROPS_REGION="us"  # or "eu" for EU region
 | `MCP_HTTP_HOST` | No | Bind address when a real `CONDUIT_S2S_SECRET` is set. Defaults to `127.0.0.1`. The container image sets `0.0.0.0`. |
 | `MCP_HTTP_PORT` | No | HTTP port. Defaults to `8080`. |
 
-`/health` stays unauthenticated and does not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
+`/health` is a health check (no credentials required) and does not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
 
 ### HTTP authentication
 

@@ -158,12 +158,16 @@ async function startStdioTransport(): Promise<void> {
  */
 export async function startHttpTransport(): Promise<HttpServer> {
   const port = parseInt(process.env.MCP_HTTP_PORT || "8080", 10);
+  const authMode = process.env.AUTH_MODE || "env";
+  if (authMode !== "env" && authMode !== "gateway") {
+    refuseHttpStart('Refusing to start HTTP transport. Invalid AUTH_MODE: expected "env" or "gateway".');
+  }
   const s2sSecret = resolveHttpS2sSecret();
   // Loopback unless the operator opts into a wider bind. A wider bind is
   // honored only when CONDUIT_S2S_SECRET is a real secret. The insecure-dev
   // bypass always listens on 127.0.0.1, including when the image sets 0.0.0.0.
   const host = resolveBindHost(s2sSecret);
-  const isGatewayMode = process.env.AUTH_MODE === "gateway";
+  const isGatewayMode = authMode === "gateway";
 
   const httpServer = createHttpServer(
     async (req: IncomingMessage, res: ServerResponse) => {

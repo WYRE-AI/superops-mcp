@@ -42,6 +42,7 @@ const KNOWN_PLACEHOLDER_SECRETS = new Set([
   "s2s-secret",
 ]);
 
+/** Returns true when the trimmed secret matches a known placeholder, compared case-insensitively. Callers should trim the input first. */
 export function isPlaceholderS2sSecret(secret: string): boolean {
   return KNOWN_PLACEHOLDER_SECRETS.has(secret.toLowerCase());
 }

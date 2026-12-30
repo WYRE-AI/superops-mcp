@@ -47,6 +47,8 @@ export interface Env {
   LOG_LEVEL?: string;
 }
 
+const MIN_S2S_SECRET_LENGTH = 32;
+
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
   "Access-Control-Allow-Headers":
@@ -65,14 +67,20 @@ function withCors(res: Response, request: Request, env: Env): Response {
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(CORS_HEADERS)) headers.set(k, v);
   headers.delete("Access-Control-Allow-Origin");
-  const origin = request.headers.get("Origin");
-  if (
-    origin &&
-    origin !== "*" &&
-    env.CORS_ALLOWED_ORIGINS?.split(",").some((entry) => entry.trim() === origin)
-  ) {
-    headers.set("Access-Control-Allow-Origin", origin);
-    headers.append("Vary", "Origin");
+  if (env.CORS_ALLOWED_ORIGINS) {
+    const variesByOrigin = headers.get("Vary")?.split(",").some(
+      (field) => field.trim().toLowerCase() === "origin"
+    );
+    if (!variesByOrigin) headers.append("Vary", "Origin");
+
+    const origin = request.headers.get("Origin");
+    if (
+      origin &&
+      origin !== "*" &&
+      env.CORS_ALLOWED_ORIGINS.split(",").some((entry) => entry.trim() === origin)
+    ) {
+      headers.set("Access-Control-Allow-Origin", origin);
+    }
   }
   return new Response(res.body, {
     status: res.status,
@@ -136,9 +144,13 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     const secret = env.CONDUIT_S2S_SECRET?.trim() ?? "";
     if (
       isPlaceholderS2sSecret(secret) ||
+      (secret.length > 0 && secret.length < MIN_S2S_SECRET_LENGTH) ||
       (!secret && env.MCP_ALLOW_INSECURE_DEV !== "1")
     ) {
-      return json({ error: "CONDUIT_S2S_SECRET is not configured with a real secret." }, 503);
+      return json(
+        { error: `CONDUIT_S2S_SECRET must be a non-placeholder secret of at least ${MIN_S2S_SECRET_LENGTH} characters.` },
+        503
+      );
     }
     if (secret && !verifyS2sHeader(request.headers.get(S2S_HEADER) ?? undefined, secret)) {
       return json(
@@ -150,10 +162,13 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       );
     }
 
-    const isGatewayMode = (env.AUTH_MODE ?? "env") === "gateway";
+    const authMode = env.AUTH_MODE || "env";
+    if (authMode !== "env" && authMode !== "gateway") {
+      return json({ error: 'Invalid AUTH_MODE: expected "env" or "gateway".' }, 400);
+    }
 
     let creds: SuperOpsCredentials | undefined;
-    if (isGatewayMode) {
+    if (authMode === "gateway") {
       const resolved = resolveGatewayCredentials(
         (name) => request.headers.get(name) ?? undefined
       );

@@ -35,7 +35,7 @@ With `AUTH_MODE=gateway` (the image default), send `X-SuperOps-API-Token` and
 
 The Node HTTP server refuses to start without a secret. For local development only,
 `MCP_ALLOW_INSECURE_DEV=1` permits an empty secret and binds only to `127.0.0.1`.
-Known placeholders always prevent startup.
+Known placeholders and non-empty secrets shorter than 32 characters after trimming always prevent startup.
 
 ### Self-hosted Cloudflare Worker (not supported for production)
 
@@ -100,8 +100,8 @@ export SUPEROPS_REGION="us"  # or "eu" for EU region
 | `SUPEROPS_REGION` | No | `us` (default) or `eu` |
 | `MCP_TRANSPORT` | No | `stdio` (default) or `http` |
 | `AUTH_MODE` | No | `env` (default outside Docker) or `gateway`. The image and Compose default to `gateway`. Gateway mode requires `X-SuperOps-API-Token` and `X-SuperOps-Subdomain` on each `/mcp` request and never falls back to `SUPEROPS_*`. |
-| `CONDUIT_S2S_SECRET` | Yes for HTTP | HMAC secret for `X-Gateway-S2S`. On Node, empty values and known placeholders (`replace-with-a-real-secret`, `your-s2s-secret`, `changeme`, and similar) log an error and exit non-zero. Compose will not start when it is unset. The value is never logged. |
-| `MCP_ALLOW_INSECURE_DEV` | No | Set to `1` only for local development to start Node HTTP without `CONDUIT_S2S_SECRET`. Logs a warning, does not enforce `X-Gateway-S2S`, and binds `127.0.0.1` only. A non-loopback `MCP_HTTP_HOST` refuses to start. A known placeholder secret is refused even when this flag is set. |
+| `CONDUIT_S2S_SECRET` | Yes for HTTP | HMAC secret for `X-Gateway-S2S` (at least 32 characters after trimming). On Node, empty values and known placeholders (`replace-with-a-real-secret`, `your-s2s-secret`, `changeme`, and similar) log an error and exit non-zero. Compose will not start when it is unset. The value is never logged. |
+| `MCP_ALLOW_INSECURE_DEV` | No | Set to `1` only for local development to start Node HTTP without `CONDUIT_S2S_SECRET`. Logs a warning, does not enforce `X-Gateway-S2S`, and binds `127.0.0.1` only. A non-loopback `MCP_HTTP_HOST` refuses to start. Known placeholders and short non-empty secrets are refused even when this flag is set. |
 | `MCP_HTTP_HOST` | No | Bind address when a real `CONDUIT_S2S_SECRET` is set. Defaults to `127.0.0.1`. The container image sets `0.0.0.0`. |
 | `MCP_HTTP_PORT` | No | HTTP port. Defaults to `8080`. |
 

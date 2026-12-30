@@ -1,8 +1,8 @@
 /**
  * HTTP transport fail-closed auth (CWE-306).
  *
- * Startup refuses to listen when CONDUIT_S2S_SECRET is empty or a known
- * placeholder, unless MCP_ALLOW_INSECURE_DEV=1. That bypass binds 127.0.0.1
+ * MCP_ALLOW_INSECURE_DEV=1 permits an empty secret but still rejects short
+ * secrets and known placeholders. That bypass binds 127.0.0.1
  * only. Gateway-mode /mcp requests without vendor credential headers are 401
  * and must not use SUPEROPS_* from process.env.
  */
@@ -133,6 +133,16 @@ afterEach(async () => {
   }
 });
 
+function mockListen() {
+  return vi.spyOn(Server.prototype, "listen").mockImplementation(function (
+    this: Server, ...args: unknown[]
+  ) {
+    const onListening = args.at(-1);
+    if (typeof onListening === "function") onListening();
+    return this;
+  });
+}
+
 function resetHttpEnv(): void {
   process.env.MCP_HTTP_PORT = "0";
   process.env.MCP_HTTP_HOST = "127.0.0.1";
@@ -161,13 +171,7 @@ describe("HTTP startup", () => {
     process.env.CONDUIT_S2S_SECRET = S2S_SECRET;
     if (mode !== undefined) process.env.AUTH_MODE = mode;
     const logs = captureStderr();
-    const bind = vi.spyOn(Server.prototype, "listen").mockImplementation(function (
-      this: Server, ...args: unknown[]
-    ) {
-      const onListening = args.at(-1);
-      if (typeof onListening === "function") onListening();
-      return this;
-    });
+    const bind = mockListen();
     await startHttpTransport();
     expect(bind).toHaveBeenCalledOnce();
     expect(logs.text()).toContain(`Authentication mode: ${mode ?? "env"} (`);
@@ -254,6 +258,30 @@ describe("HTTP startup", () => {
       }
     }
   );
+
+  it.each([undefined, "1"])(
+    "refuses a 31-character trimmed secret with MCP_ALLOW_INSECURE_DEV=%s",
+    async (flag) => {
+      resetHttpEnv();
+      const secret = "x".repeat(31);
+      process.env.CONDUIT_S2S_SECRET = ` ${secret} `;
+      if (flag !== undefined) process.env.MCP_ALLOW_INSECURE_DEV = flag;
+      const logs = captureStderr();
+      exitSpy();
+      await expect(startHttpTransport()).rejects.toThrow("process.exit:1");
+      expect(logs.text()).toContain("CONDUIT_S2S_SECRET is shorter than 32 characters");
+      expect(logs.text()).not.toContain(secret);
+    }
+  );
+
+  it("starts with a 32-character secret", async () => {
+    resetHttpEnv();
+    process.env.CONDUIT_S2S_SECRET = "x".repeat(32);
+    captureStderr();
+    const bind = mockListen();
+    await startHttpTransport();
+    expect(bind).toHaveBeenCalledOnce();
+  });
 
   it("refuses a placeholder even when MCP_ALLOW_INSECURE_DEV=1", async () => {
     resetHttpEnv();

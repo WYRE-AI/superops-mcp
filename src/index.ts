@@ -55,26 +55,9 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { runWithCredentials } from "./client.js";
 import { createMcpServer, resolveGatewayCredentials } from "./mcp-server.js";
 import { runWithServerRef, bindServerRef } from "./utils/server-ref.js";
-import { verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
+import { isPlaceholderS2sSecret, verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
 
 const LOOPBACK_HOST = "127.0.0.1";
-
-/**
- * Public example values. A copied placeholder must not verify as a real
- * secret or count as "S2S configured". Comparison is case-insensitive.
- */
-const KNOWN_PLACEHOLDER_SECRETS = new Set([
-  "replace-with-a-real-secret",
-  "your-s2s-secret",
-  "your-secret",
-  "changeme",
-  "change-me",
-  "placeholder",
-  "secret",
-  "example",
-  "replace-me",
-  "s2s-secret",
-]);
 
 const MISSING_S2S_SECRET_ERROR =
   "Refusing to start HTTP transport: CONDUIT_S2S_SECRET is empty. " +
@@ -127,7 +110,7 @@ function refuseHttpStart(message: string): never {
  */
 function resolveHttpS2sSecret(): string {
   const raw = (process.env.CONDUIT_S2S_SECRET ?? "").trim();
-  if (raw && KNOWN_PLACEHOLDER_SECRETS.has(raw.toLowerCase())) {
+  if (isPlaceholderS2sSecret(raw)) {
     refuseHttpStart(PLACEHOLDER_S2S_SECRET_ERROR);
   }
   if (raw) return raw;

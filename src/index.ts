@@ -58,6 +58,7 @@ import { runWithServerRef, bindServerRef } from "./utils/server-ref.js";
 import { isPlaceholderS2sSecret, verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
 
 const LOOPBACK_HOST = "127.0.0.1";
+const MIN_S2S_SECRET_LENGTH = 32;
 
 const MISSING_S2S_SECRET_ERROR =
   "Refusing to start HTTP transport: CONDUIT_S2S_SECRET is empty. " +
@@ -66,6 +67,10 @@ const MISSING_S2S_SECRET_ERROR =
 
 const PLACEHOLDER_S2S_SECRET_ERROR =
   "Refusing to start HTTP transport: CONDUIT_S2S_SECRET is a known placeholder. " +
+  "Generate a secret with `openssl rand -hex 32` and set CONDUIT_S2S_SECRET to that value.";
+
+const SHORT_S2S_SECRET_ERROR =
+  `Refusing to start HTTP transport: CONDUIT_S2S_SECRET is shorter than ${MIN_S2S_SECRET_LENGTH} characters. ` +
   "Generate a secret with `openssl rand -hex 32` and set CONDUIT_S2S_SECRET to that value.";
 
 const INSECURE_DEV_WARNING =
@@ -104,14 +109,16 @@ function refuseHttpStart(message: string): never {
 
 /**
  * Secret for X-Gateway-S2S on /mcp. Read at HTTP startup, not module load.
- * Empty and known placeholders fail closed. The insecure-dev bypass is
- * exact MCP_ALLOW_INSECURE_DEV=1 and still refuses a placeholder. The
- * secret value is never written to logs.
+ * MCP_ALLOW_INSECURE_DEV=1 permits only an empty secret to bypass validation.
+ * The secret value is never written to logs.
  */
 function resolveHttpS2sSecret(): string {
   const raw = (process.env.CONDUIT_S2S_SECRET ?? "").trim();
   if (isPlaceholderS2sSecret(raw)) {
     refuseHttpStart(PLACEHOLDER_S2S_SECRET_ERROR);
+  }
+  if (raw && raw.length < MIN_S2S_SECRET_LENGTH) {
+    refuseHttpStart(SHORT_S2S_SECRET_ERROR);
   }
   if (raw) return raw;
   if (process.env.MCP_ALLOW_INSECURE_DEV === "1") {
